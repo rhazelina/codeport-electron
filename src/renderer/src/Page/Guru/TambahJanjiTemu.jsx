@@ -1,0 +1,238 @@
+import { useEffect, useState } from "react";
+import Kalender from "../../Components/Guru/Kalender";
+import { apiAuth } from "../../api/baseAPI";
+import { useLocation, useNavigate } from "react-router-dom";
+import { Auth } from "../../Context/AuthContext";
+import SidebarLayout from "../../Components/Layout/SidebarLayout";
+import { enqueueSnackbar } from "notistack";
+import { activeLink } from "./_SidebarList";
+
+export default function TambahJanjiTemu() {
+  const { getToken, getName } = Auth()
+  const navigate = useNavigate()
+  const { state } = useLocation()
+  const [selectedDate, setSelectedDate] = useState(new Date())
+  const [currentDate] = useState(new Date())
+  const [waktu, setWaktu] = useState("-")
+  const [dataTamu, setDataTamu] = useState([])
+  const [disabledSubmit, setDisabledSubmit] = useState(false)
+  const [data, setData] = useState({
+    nama_tamu: "",
+    no_hp: "",
+    tanggal: "",
+    keterangan: "",
+  })
+
+  useEffect(() => {
+    if(state) {
+      setData((prev) => ({
+        ...prev,
+        nama_tamu: state.name || "",
+        no_hp: state.telepon || "",
+      }))
+    }
+    async function fetchJadwal() {
+      try {
+        const res = await apiAuth(getToken()).get("/janji")
+        setDataTamu(res.data.jadwal_temu)
+      } catch (err) {
+        console.error(err.response)
+      }
+    }
+    fetchJadwal()
+  }, [getToken, state])
+
+  const formatToYMD = (date) => {
+    const year = date.getFullYear()
+    const month = `${date.getMonth() + 1}`.padStart(2, "0")
+    const day = `${date.getDate()}`.padStart(2, "0")
+    return `${year}-${month}-${day}`
+  }
+  const setChange = (e) => {
+    const { name, value } = e.target
+    if (name === "waktu") {
+      setWaktu(value);
+      setData((prev) => ({
+        ...prev,
+        tanggal: `${formatToYMD(selectedDate)} ${value}`,
+      }))
+    } else {
+      setData((prev) => ({
+        ...prev,
+        [name]: value,
+      }))
+    }
+    console.log(data);
+  }
+  const submit = async (e) => {
+    e.preventDefault()
+    if (waktu === "-") {
+      enqueueSnackbar("Pilih Waktu Pertemuan",{variant:"error"})
+      return;
+    }
+    try {
+      setDisabledSubmit(true)
+      const res = await apiAuth(getToken()).post("/janji", data)
+      enqueueSnackbar(res.data.message,{variant:"success"})
+      navigate("/dashboard-guru")
+      console.log(data);
+      
+    } catch (err) {
+      enqueueSnackbar(err.response?.data?.message||"Wa Service Error",{variant:"error"})
+      console.error(err.response?.data?.message)
+    } finally {
+      setDisabledSubmit(false)
+    }
+  }
+  const checkWaktuTamu = (time) => {
+    const ymd = formatToYMD(selectedDate)
+    const occupied = dataTamu.filter((item) =>{ 
+      return item.tanggal.split("T")[0]== ymd 
+    })
+    // console.log(occupied);
+    
+    const jam = parseInt(time.split(":")[0])
+    if(currentDate.toDateString() === selectedDate.toDateString() &&jam <= currentDate.getHours()) {
+      return true
+    }
+    
+    return occupied.some((item) => {
+      return formatDateIndo(new Date(item.tanggal.replace(" ", "T"))).split(" ")[0]+":00" == time
+    })
+  }
+
+  function formatDateIndo(date) {
+    const bulan = ["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"];
+    const jam = String(date.getHours()).padStart(2, "0"); 
+    const menit = String(date.getMinutes()).padStart(2, "0"); // Menggunakan UTC Minutes
+    const hari = String(date.getDate()).padStart(2, "0"); // Menggunakan UTC Date
+    const bulanText = bulan[date.getMonth()]; // Menggunakan UTC Month
+    const tahun = date.getFullYear(); // Menggunakan UTC Full Year
+
+    return `${jam}:${menit} ${hari}-${bulanText}-${tahun}`;
+  }
+
+  return <SidebarLayout
+    name={getName()}
+    title="Dashboard Guru"
+    // showDate={true}
+    showLogo={true}
+    className="relative min-h-screen flex bg-gray-50"
+    style={{ backgroundImage: "url('./TambahJanjiTemu.png')" }}
+    linklist={activeLink("/tambah-janji")}
+  >
+    <main className="flex-1 p-3.5 pt-7 px-6 max-w-[1700px] m-auto">
+      <div className="min-h-[550px] bg-gray-50 flex transition-all duration-300">
+        <div className="w-full flex flex-wrap">
+          <div className="w-full md:w-[300px] flex justify-center">
+            <div className="w-full max-w-[410px]">
+              <Kalender
+                setData={setData}
+                setSelectedDate={setSelectedDate}
+                selectedDate={selectedDate}
+                dataTamu={dataTamu}
+                waktu={waktu}
+              />
+            </div>
+          </div>
+          <div className="w-full md:w-[calc(100%-300px)] md:pl-4.5">
+            <div className="bg-white rounded-lg shadow p-6">
+              <h2></h2>
+              <form
+                onSubmit={submit}
+                className="space-y-4"
+              >
+                <div>
+                  <label className="block text-sm font-medium mb-1">Nama Tamu</label>
+                  <input
+                    type="text"
+                    name="nama_tamu"
+                    value={data.nama_tamu}
+                    onChange={setChange}
+                    required
+                    placeholder="Masukkan Nama"
+                    className="w-full border border-gray-200 outline-coral-primary rounded px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">No Telepon</label>
+                  <input
+                    type="number"
+                    name="no_hp"
+                    value={data.no_hp}
+                    onChange={setChange}
+                    required
+                    placeholder="08123456789"
+                    className="w-full border border-gray-200 outline-coral-primary rounded px-3 py-2"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Tanggal</label>
+                  <input
+                    type="text"
+                    value={new Intl.DateTimeFormat("id-ID", {
+                      day: "numeric",
+                      month: "long",
+                      year: "numeric",
+                    }).format(selectedDate)}
+                    readOnly
+                    className="w-full border border-gray-200 outline-coral-primary rounded px-3 py-2 bg-gray-100"
+                  />
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Waktu Pertemuan</label>
+                  <select
+                    name="waktu"
+                    onChange={setChange}
+                    className="w-full border border-gray-200 outline-coral-primary rounded px-3 py-2"
+                  >
+                    <option value="-">-- Pilih Waktu --</option>
+                    {Array.from({ length: 10 }).map((_, i) => {
+                      const dateTime = parseInt(i)
+                      // const rangeBase = dateTime%2
+                      const rangeConst = parseInt(dateTime)
+                      const baseStart = rangeConst + 6
+                      const setMinute = "00"
+                      const setDate = `${String(baseStart).padStart(2, "0")}:${setMinute}:00`
+
+                      // console.log(dateTime);
+                    
+                      return <option key={`index-${i}`} value={setDate} disabled={checkWaktuTamu(setDate)}>{setDate.slice(0, 5)}</option>
+                    })}
+                    {/* {["08:00:00", "09:00:00", "10:00:00", "11:00:00", "12:00:00", "13:00:00", "14:00:00"].map((time) => (
+                      <option key={time} value={time} disabled={checkWaktuTamu(time)}>
+                        {time.slice(0, 5)}
+                      </option>
+                    ))} */}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium mb-1">Keterangan</label>
+                  <textarea
+                    name="keterangan"
+                    onChange={setChange}
+                    required
+                    rows={3}
+                    placeholder="Contoh: Keperluan dengan Bu Dian terkait LKS"
+                    className="w-full border border-gray-200 outline-coral-primary rounded px-3 py-2"
+                  ></textarea>
+                </div>
+                <button
+                  type="submit"
+                  disabled={disabledSubmit}
+                  className={`w-full py-2 rounded text-white font-medium ${
+                    disabledSubmit
+                      ? "bg-gray-400 cursor-not-allowed"
+                      : "bg-orange-500 hover:bg-orange-600"
+                  } transition`}
+                >
+                  {disabledSubmit ? "Memproses..." : "Buat Janji Temu"}
+                </button>
+              </form>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </SidebarLayout>
+}
